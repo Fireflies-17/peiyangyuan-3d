@@ -3,3 +3,5 @@ __pycache__/
 .DS_Store
 Thumbs.db
 .claude/
+# 第三方版权照片, 只在本地作参考
+reference photos/

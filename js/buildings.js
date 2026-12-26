@@ -1,6 +1,7 @@
 // 通用建筑生成: 墙体、女儿墙、檐口、砖肋、雨篷、屋顶设备、光伏板、坡屋顶
 import { Buf, rng, ccw, cw, inset, inPoly, distPoly, bbox, dist, lerp, norm } from './geo.js';
 import { STY, K } from './materials.js';
+import { glassCanopy } from './kit.js';
 
 export function makeBuckets() {
   return { wall: new Buf(), surf: new Buf(), plain: new Buf(), metal: new Buf(), glass: new Buf(), glow: new Buf() };
@@ -88,13 +89,14 @@ export function fins(B, p, q, z0, z1, step, w, d, col, bucket = 'plain', skip = 
   }
 }
 
-function entrance(B, p, q, h = 3.6) {
+function entrance(B, p, q, h = 3.6, glazed = false) {
   const L = dist(p, q); if (L < 9) return;
   const ux = (q[0] - p[0]) / L, uy = (q[1] - p[1]) / L, nx = uy, ny = -ux, a = Math.atan2(uy, ux), mx = (p[0] + q[0]) / 2, my = (p[1] + q[1]) / 2;
   const w = Math.min(7, L * .4);
   B.plain.color('#b8b0a2'); B.plain.box(mx + nx * 1.5, my + ny * 1.5, 0, 0.32, w + 1.6, 3.4, a); B.plain.box(mx + nx * 2.6, my + ny * 2.6, 0, 0.16, w + 2.4, 3.4, a);
-  B.metal.color('#4a4b4d'); B.metal.box(mx + nx * 1.6, my + ny * 1.6, h, h + 0.28, w, 3.2, a, true);
-  B.plain.color(DARK); for (const s of [-1, 1]) B.plain.box(mx + ux * s * (w / 2 - .3) + nx * 2.9, my + uy * s * (w / 2 - .3) + ny * 2.9, .3, h, .24, .24, a);
+  if (glazed) glassCanopy(B, p, q, L / 2 - w / 2 - .4, L / 2 + w / 2 + .4, h + .3, 3.2, { ties: 1.9 }); // 宿舍: 点支玻璃雨篷与斜撑(照片)
+  else { B.metal.color('#4a4b4d'); B.metal.box(mx + nx * 1.6, my + ny * 1.6, h, h + 0.28, w, 3.2, a, true);
+  B.plain.color(DARK); for (const s of [-1, 1]) B.plain.box(mx + ux * s * (w / 2 - .3) + nx * 2.9, my + uy * s * (w / 2 - .3) + ny * 2.9, .3, h, .24, .24, a); }
   B.glass.color('#ffffff').kind(.8, 1.4, 3.2); B.glass.quad([mx - ux * (w / 2 - .5) + nx * .12, my - uy * (w / 2 - .5) + ny * .12, .32], [mx + ux * (w / 2 - .5) + nx * .12, my + uy * (w / 2 - .5) + ny * .12, .32], [mx + ux * (w / 2 - .5) + nx * .12, my + uy * (w / 2 - .5) + ny * .12, h], [mx - ux * (w / 2 - .5) + nx * .12, my - uy * (w / 2 - .5) + ny * .12, h]);
 }
 
@@ -151,19 +153,22 @@ export function hipRoof(B, quad, z, rise, over = 0.9, kind = K.tile) {
   B.plain.beam([r1[0], r1[1], r1[2] - .1], [r2[0], r2[1], r2[2] - .1], .4, .35);
 }
 
-/** 合院四坡顶: 外檐低、近内院处起脊 */
+/** 合院四坡顶: 外檐高、坡向内院 */
 export function hipCourt(B, corners, courtW, courtD, eave, rise, style, seed) {
   const o = ccw(corners), c = [0, 1].map(k => o.reduce((s, p) => s + p[k], 0) / 4);
   const e1 = norm([o[1][0] - o[0][0], o[1][1] - o[0][1]]), e2 = norm([o[3][0] - o[0][0], o[3][1] - o[0][1]]);
   const rect = (w, d) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [c[0] + e1[0] * a * w / 2 + e2[0] * b * d / 2, c[1] + e1[1] * a * w / 2 + e2[1] * b * d / 2]);
-  const W = dist(o[0], o[1]), D = dist(o[1], o[2]);
-  const out = rect(W, D), eaveR = rect(W + 2, D + 2), ridge = rect(courtW + (W - courtW) * .42, courtD + (D - courtD) * .42), inn = rect(courtW - 1.4, courtD - 1.4), wallIn = rect(courtW, courtD);
-  wallRing(B, out, 0, eave, style, seed); wallRing(B, cw(wallIn), 0, eave, style, seed + 5);
-  const S = B.surf.color('#ffffff').kind(K.greytile);
-  const slope = (A, C, za, zc) => { for (let i = 0; i < 4; i++) { const j = (i + 1) % 4, L = dist(A[i], A[j]), l = dist(C[i], C[j]), h = Math.hypot(Math.abs(D - courtD) / 4, zc - za), off = (L - l) / 2; S.quad([...A[i], za], [...A[j], za], [...C[j], zc], [...C[i], zc], [[0, 0], [L, 0], [L - off, h], [off, h]]); } };
-  slope(eaveR, ridge, eave, eave + rise);
-  for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; S.quad([...ridge[i], eave + rise], [...ridge[j], eave + rise], [...inn[j], eave + .7], [...inn[i], eave + .7]); B.plain.color('#8b8a85').beam([...ridge[i], eave + rise - .06], [...ridge[j], eave + rise - .06], .45, .32); B.plain.beam([...eaveR[i], eave - .3], [...eaveR[j], eave - .3], .3, .3); B.plain.beam([...eaveR[i], eave - .05], [...ridge[i], eave + rise - .05], .4, .28); }
-  B.plain.color('#6d655b'); for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; B.plain.quad([...eaveR[j], eave - .02], [...eaveR[i], eave - .02], [...out[i], eave - .02], [...out[j], eave - .02]); }
+  const W = dist(o[0], o[1]), D = dist(o[1], o[2]), top = eave + rise, low = eave + .5;
+  const out = rect(W, D), rim = rect(W + 1.1, D + 1.1), inn = rect(courtW - 1.2, courtD - 1.2), wallIn = rect(courtW, courtD);
+  wallRing(B, out, 0, top - .3, style, seed); wallRing(B, cw(wallIn), 0, low - .1, style, seed + 5);
+  const S = B.surf.color('#ffffff').kind(K.greytile), T = B.plain;
+  for (let i = 0; i < 4; i++) {
+    const j = (i + 1) % 4, L = dist(rim[i], rim[j]), l = dist(inn[i], inn[j]), h = Math.hypot((D - courtD) / 2, top - low), off = (L - l) / 2;
+    S.quad([...rim[i], top], [...rim[j], top], [...inn[j], low], [...inn[i], low], [[0, 0], [L, 0], [L - off, h], [off, h]]);
+    T.color('#b4b3ad').beam([...rim[i], top - .45], [...rim[j], top - .45], .45, .55); T.beam([...inn[i], low - .4], [...inn[j], low - .4], .4, .5);
+    T.color('#8b8a85').beam([...rim[i], top - .06], [...inn[i], low - .06], .3, .16);
+    T.color('#6d655b').quad([...rim[j], top - .44], [...rim[i], top - .44], [...out[i], top - .44], [...out[j], top - .44]);
+  }
   return { out, wallIn };
 }
 
@@ -186,7 +191,7 @@ export function genericBuilding(B, b) {
     }
     if (b.st === 'lab') { labHall(B, b, rs, seed); continue; }
     const low = h < 7;
-    const inn = prism(B, rs, 0, h, b.st, { roof: ROOFK[b.rf] ?? K.roofPale, seed, ph: low ? .5 : 1.1, roofTint: b.rf === 'red' ? '#ffffff' : b.rf === 'blue' ? '#4f74c8' : '#ffffff' });
+    const inn = prism(B, rs, 0, h, b.st, { roof: ROOFK[b.rf] ?? K.roofPale, tint: b.tint, seed, ph: low ? .5 : 1.1, roofTint: b.rf === 'red' ? '#ffffff' : b.rf === 'blue' ? '#4f74c8' : '#ffffff' });
     if (!b.inn) { if (b.a > 300) furnish(B, inn, h - 1.1, 'plain', seed); continue; }
     // 东西向山墙的竖向砖肋 (影像中宿舍与教学楼东立面的显著特征)
     if (b.st === 'dorm' || b.st === 'teach') {
@@ -197,7 +202,7 @@ export function genericBuilding(B, b) {
       }
     }
     const edges = rs[0].map((p, i) => [p, rs[0][(i + 1) % rs[0].length]]).sort((a, c) => dist(...c) - dist(...a));
-    if (!low) { entrance(B, ...edges[0]); if (b.a > 1800 && edges[1]) entrance(B, ...edges[1]); }
+    if (!low) { const g = b.st === 'dorm'; entrance(B, ...edges[0], 3.6, g); if (b.a > 1800 && edges[1]) entrance(B, ...edges[1], 3.6, g); }
     if (b.a > 160 && !low) furnish(B, inn, h - 1.1, b.st === 'dorm' ? 'solar' : b.rf === 'equip' ? 'equip' : b.rf === 'grey' ? 'skylight' : 'plain', seed);
   }
 }

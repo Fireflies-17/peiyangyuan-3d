@@ -43,15 +43,15 @@ export class Buf {
     this.vert(b, n, ...uv[1]); this.vert(c, n, ...uv[2]); this.vert(d, n, ...uv[3]);
     this.i.push(i, i + 1, i + 2, i, i + 2, i + 3);
   }
-  /** 带平滑法线的参数曲面 f(s,t) -> [x,y,z] */
-  surf(f, ns, nt, flip = false) {
+  /** 带平滑法线的参数曲面 f(s,t) -> [x,y,z]; uv(s,t,p) 可另给米制贴图坐标 */
+  surf(f, ns, nt, flip = false, uv = null) {
     const e = 1e-3, base = this.p.length / 3;
     for (let j = 0; j <= nt; j++) for (let i = 0; i <= ns; i++) {
       const s = i / ns, t = j / nt, p = f(s, t);
-      const a = sub(f(Math.min(1, s + e), t), f(Math.max(0, s - e), t));
-      const b = sub(f(s, Math.min(1, t + e)), f(s, Math.max(0, t - e)));
-      let n = cross(a, b); const l = Math.hypot(...n) || 1; n = n.map(v => v / l * (flip ? -1 : 1));
-      this.vert(p, n, p[0], p[1] + p[2]);
+      const at = (t) => cross(sub(f(Math.min(1, s + e), t), f(Math.max(0, s - e), t)), sub(f(s, Math.min(1, t + e)), f(s, Math.max(0, t - e))));
+      let n = at(t); if (Math.hypot(...n) < 1e-10) n = at(t < .5 ? t + .02 : t - .02); // 球面极点处切向退化, 向内取法线, 否则着色得 NaN
+      const l = Math.hypot(...n) || 1; n = n.map(v => v / l * (flip ? -1 : 1));
+      this.vert(p, n, ...(uv ? uv(s, t, p) : [p[0], p[1] + p[2]]));
     }
     const w = ns + 1;
     for (let j = 0; j < nt; j++) for (let i = 0; i < ns; i++) {
@@ -178,7 +178,7 @@ const CROPS = {
   main: [380, 820, -340, 180, 1266, 1500], lib: [-420, 60, -260, 180, 1500, 1380], gym: [420, 800, 180, 700, 1093, 1500],
   teach: [50, 480, -240, 180, 1500, 1469], n1: [-320, 440, 180, 480, 1638, 648], w1: [-900, -280, -480, -140, 1336, 735],
   sc: [-480, -240, -170, 110, 1035, 1210], ne: [690, 1010, 140, 380, 690, 519], east: [680, 960, -260, 60, 603, 691],
-  s1: [-320, 440, -480, -240, 1638, 519],
+  s1: [-320, 440, -480, -240, 1638, 519], zy: [-470, -300, -445, -250, 1500, 1725],
 };
 export function px(crop, pts) {
   const [x0, x1, y0, y1, w, h] = CROPS[crop];

@@ -23,65 +23,97 @@ float gl(float x,float w,float f){f=max(f,1e-4);x=fract(x);float a=clamp((min(x,
 
 // ---------------------------------------------------------------- 立面
 // A: 层高, 开间, 窗宽, 窗高   B: 窗台高, 凹深, 竖梃数, 横梃数
-// C: 墙色 rgb, 墙类型(0 砖 1 金属/石板 2 清水混凝土 3 涂料)   D: 窗框色 rgb, 端部留墙
-// E: 首层高, 首层做法(0 同上 1 通高玻璃 2 石勒脚), 层间线, 格栅(空调/百叶)
+// C: 墙色 rgb, 墙类型(0 砖 1 金属/石板 2 清水混凝土 3 涂料 4 错缝石 5 通缝石 6 陶板 -1 挑砖纹 -2 镂空砖)   D: 窗框色 rgb, 端部留墙
+// E: 首层高, 首层做法(0 同上 1 通高玻璃 2 石勒脚), 层间线高, 保留
+// F: 同开间的第二扇窗 宽, 偏移, 窗台高, 窗高   G: 窗间做法(1 宿舍百叶+浅色板 2 中央百叶与空调位 3 窗下空调), 主窗偏移, 窗台线高, 过梁线高
 export const STY = {};
-const T = [];
-const sty = (n, A, B, C, D, E) => { STY[n] = T.length; T.push([A, B, [...new THREE.Color(C[0]).toArray(), C[1]], [...new THREE.Color(D[0]).toArray(), D[1]], E]); };
-sty('dorm', [3.55, 3.5, 1.75, 1.9], [.85, .28, 2, 1], ['#935344', 0], ['#e4e0d6', .9], [3.7, 0, .1, 1]);
-sty('teach', [4.2, 3.0, 1.35, 2.75], [.75, .45, 1, 2], ['#8a4839', 0], ['#3b3a3a', 1.0], [4.4, 0, .0, 0]);
-sty('main', [4.05, 2.75, 1.25, 3.0], [.45, .75, 1, 3], ['#7f4333', 0], ['#2f2d2c', .8], [4.6, 1, .0, 0]);
-sty('dark', [4.2, 2.4, 1.15, 3.2], [.4, .7, 1, 2], ['#6e3427', 0], ['#2a2a2c', .8], [4.6, 1, .0, 0]);
-sty('lib', [4.9, 1.5, 1.24, 4.1], [.35, .85, 1, 3], ['#a59f94', 1], ['#5e5d59', .3], [5.0, 1, .35, 0]);
-sty('gym', [30, 6.4, 5.6, 2.6], [.5, .9, 4, 1], ['#874133', 0], ['#33302e', .8], [30, 0, .0, 0]);
-sty('canteen', [4.4, 3.6, 2.7, 2.7], [.8, .35, 3, 1], ['#96503f', 0], ['#4b4a48', 1.0], [4.8, 1, .0, 0]);
-sty('lab', [5.2, 4.2, 3.0, 2.2], [2.1, .3, 3, 1], ['#93483a', 0], ['#5a5c5e', 1.2], [5.6, 0, .0, 0]);
-sty('solid', [4.2, 5.2, 1.5, 1.5], [1.4, .25, 2, 1], ['#96503f', 0], ['#4b4a48', 1.4], [4.2, 0, .0, 0]);
-sty('resid', [3.1, 3.3, 1.9, 1.7], [.8, .3, 3, 1], ['#dcc6a4', 3], ['#f0ece2', .8], [3.4, 0, .22, 1]);
+const T = [], O = [0, 0, 0, 0];
+const sty = (n, A, B, C, D, E, F = O, G = O) => { STY[n] = T.length; T.push([A, B, [...new THREE.Color(C[0]).toArray(), C[1]], [...new THREE.Color(D[0]).toArray(), D[1]], E, F, G]); };
+const BLANK = [[99, 99, 0, 0], [0, 0, 1, 1]], NOE = [99, 0, 0, 0];
+sty('dorm', [3.55, 7.0, 1.9, 1.8], [.9, .28, 2, 1], ['#92594a', 0], ['#3a3f43', .55], [3.7, 0, 0, 0], [1.45, 2.3, .9, 1.8], [1, -1.9, .13, 0]);
+sty('teach', [4.2, 3.0, 1.35, 2.75], [.75, .45, 1, 2], ['#845143', 0], ['#3b3a3a', 1.0], [4.4, 0, .0, 0]);
+sty('main', [4.05, 2.75, 1.25, 3.0], [.45, .75, 1, 3], ['#704639', 0], ['#2f2d2c', .8], [4.6, 1, .0, 0]);
+sty('dark', [4.2, 2.4, 1.15, 3.2], [.4, .7, 1, 2], ['#643f35', 0], ['#2a2a2c', .8], [4.6, 1, .0, 0]);
+sty('gym', [30, 6.4, 5.6, 2.6], [.5, .9, 4, 1], ['#7b4c3e', 0], ['#33302e', .8], [30, 0, .0, 0]);
+sty('canteen', [4.4, 3.6, 2.7, 2.7], [.8, .35, 3, 1], ['#94594a', 0], ['#4b4a48', 1.0], [4.8, 1, .0, 0]);
+sty('lab', [5.2, 4.2, 3.0, 2.2], [2.1, .3, 3, 1], ['#8d5445', 0], ['#5a5c5e', 1.2], [5.6, 0, .0, 0]);
+sty('solid', [4.2, 5.2, 1.5, 1.5], [1.4, .25, 2, 1], ['#915748', 0], ['#4b4a48', 1.4], [4.2, 0, .0, 0]);
+sty('resid', [3.1, 3.3, 1.9, 1.7], [.8, .3, 3, 1], ['#dcc6a4', 3], ['#f0ece2', .8], [3.4, 0, .22, 0]);
 sty('outer', [3.4, 3.6, 1.9, 1.7], [.8, .2, 2, 1], ['#c9bfae', 3], ['#8b8b88', 1], [3.4, 0, .1, 0]);
-sty('blankbrick', [99, 99, 0, 0], [0, 0, 1, 1], ['#8a4435', 0], ['#444444', 1], [99, 0, 0, 0]);
-sty('concrete', [99, 99, 0, 0], [0, 0, 1, 1], ['#bdb8ad', 2], ['#444444', 1], [99, 0, 0, 0]);
+sty('blankbrick', ...BLANK, ['#7a4c3f', 0], ['#444444', 1], NOE);
+sty('concrete', ...BLANK, ['#bdb8ad', 2], ['#444444', 1], NOE);
 sty('glass', [4.2, 1.6, 1.5, 4.0], [.1, .08, 1, 2], ['#4a5358', 1], ['#3a4044', .05], [4.2, 0, .0, 0]);
 sty('mirror', [4.4, 1.9, 1.78, 4.1], [.15, .05, 1, 1], ['#8f9698', 1], ['#7d8486', .1], [4.6, 0, .0, 0]);
-sty('panel', [99, 99, 0, 0], [0, 0, 1, 1], ['#c9c8c2', 1], ['#666666', 1], [99, 0, 0, 0]);
+sty('panel', ...BLANK, ['#c9c8c2', 1], ['#666666', 1], NOE);
+// 依参考照片补充: 环楼窄窗、石砌、花岗岩、三问园涂料外墙、地震装置陶板
+sty('slot', [4.2, 1.8, .84, 3.4], [.45, .14, 1, 3], ['#613e34', 0], ['#2b2e31', 0], [4.2, 0, .0, 0]);
+sty('ashlar', ...BLANK, ['#cfcdc4', 4], ['#444444', 1], NOE);
+sty('granite', ...BLANK, ['#c6b9a2', 5], ['#444444', 1], NOE);
+sty('plaster', [3.3, 3.35, 1.9, 1.95], [.8, .3, 2, 2], ['#c3beb5', 3], ['#363a3e', .5], [3.9, 0, .0, 0]);
+sty('hall', [9, 3.9, 2.7, 5.6], [.6, .5, 3, 2], ['#cbc6bd', 3], ['#3a3e42', .6], [9, 0, .0, 0]);
+sty('terra', ...BLANK, ['#bb7a63', 6], ['#444444', 1], NOE);
+// 体育馆挑砖墙与镂空砖格; 55 楼宽窄窗; 硕士公寓窗组、山墙、石基座; 机械组团错位窗与窄条窗; 白色涂料
+sty('corbel', ...BLANK, ['#7d4e40', -1], ['#444444', 1], NOE);
+sty('lattice', ...BLANK, ['#6f4538', -2], ['#444444', 1], NOE);
+sty('b55', [4.1, 3.9, 1.95, 2.15], [1.0, .42, 2, 1], ['#9c5d49', 0], ['#34383a', .9], [4.3, 1, 0, 0], [.66, 1.42, .45, 2.9], [3, -.55, .16, 0]);
+sty('zy', [3.4, 7.1, 5.5, 1.9], [.85, .34, 6, 1], ['#935443', 0], ['#33383b', .5], [3.4, 0, 0, 0], O, [2, 0, .2, .16]);
+sty('zyend', [3.4, 4.4, 1.35, 1.75], [.9, .3, 1, 1], ['#935443', 0], ['#33383b', .9], [3.4, 0, 0, 0], O, [0, 0, .16, 0]);
+sty('zybase', [4.1, 7.1, 5.6, 2.3], [.85, .34, 6, 1], ['#cbbea6', 5], ['#33383b', .5], [4.1, 0, 0, 0]);
+sty('mech', [4.1, 5.4, 2.3, 2.45], [.8, .4, 2, 1], ['#694539', 0], ['#3f4649', .8], [4.3, 1, .34, 0], [1.15, 1.95, .8, 2.45], [0, -.9, 0, 0]);
+sty('slit', [4.3, 1.62, .84, 2.8], [.75, .35, 1, 1], ['#573a32', 0], ['#2e3234', .4], [4.3, 0, .0, 0]);
+sty('white', ...BLANK, ['#dbd7cd', 3], ['#444444', 1], NOE);
 const NS = T.length;
-const pack = (k) => T.map(t => new THREE.Vector4(...t[k]));
+/** 样式表存进浮点纹理, 不占用移动端紧张的 uniform 向量 */
+function styleTable() { const d = new Float32Array(NS * 7 * 4); T.forEach((t, k) => t.forEach((v, r) => d.set(v, (r * NS + k) * 4))); const t = new THREE.DataTexture(d, NS, 7, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; return t; }
 
 export function facadeMaterial() {
   const m = new THREE.MeshStandardMaterial({ roughness: .9, metalness: 0, vertexColors: true });
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, U, { sA: { value: pack(0) }, sB: { value: pack(1) }, sC: { value: pack(2) }, sD: { value: pack(3) }, sE: { value: pack(4) } });
+    Object.assign(s.uniforms, U, { sT: { value: styleTable() } });
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
       attribute vec2 aUv; attribute vec4 aFac; varying vec2 vF; flat varying vec4 vK; varying vec3 vW; varying vec3 vWN;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
       vF=aUv; vK=aFac; vW=(modelMatrix*vec4(position,1.)).xyz; vWN=normalize(mat3(modelMatrix)*normal);`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
       varying vec2 vF; flat varying vec4 vK; varying vec3 vW; varying vec3 vWN;
-      uniform vec4 sA[${NS}],sB[${NS}],sC[${NS}],sD[${NS}],sE[${NS}]; uniform float uNight,uSeason; uniform vec3 uSun; uniform vec4 uHi;
+      uniform highp sampler2D sT; uniform float uNight,uSeason; uniform vec3 uSun; uniform vec4 uHi;
       ${NOISE}
       float fRough,fMetal; vec3 fEmit;
       float rectM(vec2 p,vec2 c,vec2 h,float f){vec2 d=abs(p-c)-h;return clamp(.5-max(d.x,d.y)/f,0.,1.);}`)
       .replace('#include <color_fragment>', `
       {
-        int k=int(vK.x+.5); vec4 A=sA[k],B=sB[k],C=sC[k],D=sD[k],E=sE[k];
+        int k=int(vK.x+.5); vec4 A=texelFetch(sT,ivec2(k,0),0),B=texelFetch(sT,ivec2(k,1),0),C=texelFetch(sT,ivec2(k,2),0),D=texelFetch(sT,ivec2(k,3),0),E=texelFetch(sT,ivec2(k,4),0),F=texelFetch(sT,ivec2(k,5),0),G=texelFetch(sT,ivec2(k,6),0);
         float L=vK.y,H=vK.z,seed=vK.w; vec2 q=vF; float fw=max(max(fwidth(q.x),fwidth(q.y)),1e-4);
         // ---- 墙体
         vec3 wall=C.rgb*vColor; fRough=.92; fMetal=0.; fEmit=vec3(0);
         float big=fbm(q*.35+seed*7.);
         if(C.a<.5){ // 砖: 240x60 错缝
           vec2 b=vec2(q.x/.25,q.y/.072); float row=floor(b.y); b.x+=.5*mod(row,2.);
-          float lod=smoothstep(.02,.11,fw), id=h21(vec2(floor(b.x),row)+seed);
+          float lod=smoothstep(.007,.026,fw), id=h21(vec2(floor(b.x),row)+seed);
           float mort=max(gl(b.x,.05,fw/.25),gl(b.y,.15,fw/.072));
           vec3 br=wall*(.74+.5*id); br=mix(br,wall*vec3(.62,.6,.66),step(.9,id));
           br=mix(br,vec3(.52,.47,.42),mort*.62);
           wall=mix(br,mix(wall,vec3(.52,.47,.42),.11),lod);
           wall*=.9+.2*big;
           wall*=1.-.05*gl(q.y/1.44,.05,fw/1.44);
+          if(C.a<-1.5){ // 镂空砖格: 错缝留孔
+            vec2 u=q/vec2(.34,.216); float r=floor(u.y); u.x+=.5*mod(r,2.); vec2 e=abs(fract(u)-.5); float h=clamp((.27-e.x)*.34/fw+.5,0.,1.)*clamp((.33-e.y)*.216/fw+.5,0.,1.);
+            wall*=mix(1.-.86*h,.62,smoothstep(.07,.2,fw));
+          } else if(C.a<-.5){ // 挑砖纹: 丁砖逐皮错位挑出, 下方落影
+            vec2 u=q/vec2(.5,.288); float r=floor(u.y); u.x+=.5*mod(r,2.); vec2 e=fract(u); float bx=clamp((.24-abs(e.x-.5))*.5/fw+.5,0.,1.);
+            float hi_=bx*clamp((.13-abs(e.y-.72))*.288/fw+.5,0.,1.), sh=bx*clamp((.2-abs(e.y-.4))*.288/fw+.5,0.,1.), l2=smoothstep(.07,.2,fw);
+            wall*=mix(1.+.2*hi_-.46*sh,.92,l2); wall*=1.-.07*l2*step(.5,fract(floor(q.y/1.15)*.5));
+          }
         } else if(C.a<1.5){ // 板材
           float j=max(gl(q.x/1.5,.012,fw/1.5),gl(q.y/1.2,.014,fw/1.2)); wall*=.96+.06*h21(floor(vec2(q.x/1.5,q.y/1.2))+seed); wall*=1.-.4*j; fRough=.45; fMetal=.35;
         } else if(C.a<2.5){ // 清水混凝土: 木模板纹
           float j=max(gl(q.x/2.4,.008,fw/2.4),gl(q.y/1.2,.012,fw/1.2)); float bd=h21(vec2(floor(q.x/.12),floor(q.y/1.2)));
           wall*=(.9+.16*big)*(1.-.25*j)*(1.+.06*(bd-.5)*(1.-smoothstep(.03,.15,fw))); fRough=.86;
+        } else if(C.a>3.5&&C.a<5.5){ // 石材: 4 错缝砌石 5 通缝大板
+          vec2 z=C.a<4.5?vec2(1.1,.46):vec2(1.8,1.2), b=q/z; float row=floor(b.y); if(C.a<4.5)b.x+=.5*mod(row,2.); float id=h21(vec2(floor(b.x),row)+seed);
+          wall*=mix(.86+.24*id,.98,smoothstep(.15,.6,fw)); wall*=1.-.3*max(gl(b.x,.012,fw/z.x),gl(b.y,.03,fw/z.y)); wall*=.94+.1*big+.05*vn(q*14.)*(1.-smoothstep(.02,.12,fw)); fRough=.84;
+        } else if(C.a>5.5){ // 横向陶板
+          float j=max(gl(q.x/6.4,.006,fw/6.4),gl(q.y/.6,.05,fw/.6)); wall*=.95+.08*h21(floor(vec2(q.x/6.4,q.y/.6))+seed); wall*=1.-.32*j; fRough=.62; fMetal=.06;
         } else { wall*=.94+.1*big; }
         float par=vK.x==0.?1.1:1.1, Hu=H-par; bool top=q.y>Hu;
         // ---- 分层
@@ -92,13 +124,14 @@ export function facadeMaterial() {
         bool has=A.z>0.&&nb>=1.&&!top&&q.x>mg&&q.x<L-mg&&A.x<50.;
         // 层间线
         if(E.z>0.&&!top){float bd=clamp(.5-(abs(y-E.z*.5)-E.z*.5)/fw,0.,1.);wall=mix(wall,vec3(.74,.71,.66)*(C.a<.5?1.:.85),bd*.8);}
-        wall*=mix(.78,1.,smoothstep(0.,1.4,q.y)); if(top) wall*=1.03;
-        if(E.y>1.5&&q.y<1.1) wall=vec3(.42,.4,.38);
+        wall*=mix(.78,1.,smoothstep(0.,1.4,vW.y)); if(top) wall*=1.03;
+        if(E.y>1.5&&vW.y<1.1) wall=vec3(.42,.4,.38);
         float ww=min(A.z,bw-.35), wh=min(A.w,fh-B.x-.35), sill=B.x;
         if(gnd&&E.y>.5&&E.y<1.5){ww=bw-.42;sill=.12;wh=fh-.75;}
         float rec=B.y;
+        bool up=!gnd||E.y<.5;
         if(has&&wh>.4){
-          vec2 c=vec2(0.,sill+wh*.5),hh=vec2(ww,wh)*.5,p=vec2(x,y);
+          vec2 c=vec2(up?G.y:0.,sill+wh*.5),hh=vec2(ww,wh)*.5,p=vec2(x,y);
           float open=rectM(p,c,hh,fw), ratio=ww*wh/(bw*fh), lod=smoothstep(.3,1.3,fw/min(bw,fh)*1.6);
           open=mix(open,ratio,lod);
           vec3 N=normalize(vWN),Tn=normalize(vec3(N.z,0.,-N.x)),Vd=normalize(vW-cameraPosition);
@@ -130,8 +163,28 @@ export function facadeMaterial() {
           float on=step(r1,gnd?.62:.46)*uNight; vec3 lc=mix(vec3(1.,.74,.42),vec3(.82,.9,1.),step(.72,r2));
           float shade=mix(1.,.45,wallHit)*(.7+.9*ceil_); fEmit=lc*on*open*inG*(1.-fr*.85)*mix(shade,.7,cur+lod*(1.-cur))*1.15;
           fEmit+=vec3(.05,.07,.1)*uNight*ga*.3;
-          // 空调百叶 / 窗下格栅
-          if(E.w>.5&&!gnd&&mod(bi,2.)<.5){vec2 a=vec2(ww*.5+.42,sill+.45);if(a.x+.36<bw*.5+.2){float gr=rectM(p,a,vec2(.34,.42),fw);float sl=gl(p.y/.09,.45,fw/.09);wall=mix(wall,mix(vec3(.55,.53,.5),vec3(.2),sl*.7),gr*(1.-lod));}}
+          if(up){
+            float near=1.-lod*.65;
+            if(F.x>0.){ // 第二扇窗
+              vec2 c2=vec2(F.y,F.z+F.w*.5),h2=vec2(F.x,F.w)*.5; float o2=rectM(p,c2,h2,fw)*near; vec2 g2=p+vt.xy/vt.z*rec; float i2=mix(rectM(g2,c2,h2,fw),1.,lod);
+              float f2=max(1.-rectM(g2,c2,h2-.055,fw),F.x>1.?gl((g2.x-c2.x)/h2.x+.5,.05/h2.x,fw/h2.x):0.), r3=hi(cell+vec2(97.,31.),seed);
+              vec3 g3=mix(vec3(.05,.07,.085),vec3(.5,.48,.45),.4*step(.7,r3)*step(g2.y-c2.y,h2.y*(1.-r1))); vec3 w2=mix(wall*.5,mix(g3,D.rgb*.8,mix(f2,.12,smoothstep(.12,.5,fw))),i2);
+              wall=mix(wall,w2,o2); fRough=mix(fRough,.1,o2*i2*(1.-f2)); fMetal=mix(fMetal,.4,o2*i2*(1.-f2)); fEmit=mix(fEmit,lc*step(r3,.46)*uNight*i2*(1.-f2)*.8,o2);
+            }
+            float bL=c.x-ww*.5-.12,bR=c.x+ww*.5+.12; vec3 lite=vec3(.70,.66,.57);
+            if(G.x>.5&&G.x<1.5){ // 宿舍: 百叶(空调位) + 浅色板, 与第二扇窗共用窗台线
+              float e=F.y-F.x*.5; vec2 cc=vec2(e-.24,F.z+F.w*.5),lc2=vec2(e-1.,F.z+F.w*.5); wall=mix(wall,lite*.95,rectM(p,cc,vec2(.24,F.w*.5),fw)*near);
+              wall=mix(wall,mix(vec3(.15,.13,.125),vec3(.045),gl(p.y/.12,.45,fw/.12)),rectM(p,lc2,vec2(.52,F.w*.5),fw)*near);
+              wall=mix(wall,lite,rectM(p,vec2(F.y-.75,F.z-G.z*.5),vec2(F.x*.5+.9,G.z*.5),fw)*near);
+            } else if(G.x>1.5&&G.x<2.5){ // 公寓: 两窗之间的褐色百叶凹槽, 底部空调机
+              float lm=rectM(p,c,vec2(.78,hh.y),fw)*near; vec3 lv=mix(vec3(.17,.085,.065),vec3(.05,.03,.026),gl(p.y/.16,.42,fw/.16)); lv=mix(lv,vec3(.62,.61,.58),rectM(p,vec2(c.x,sill+.36),vec2(.42,.3),fw)*step(.25,r2));
+              wall=mix(wall,lv,lm); fRough=mix(fRough,.85,lm); fMetal=mix(fMetal,0.,lm); fEmit*=1.-lm;
+            } else if(G.x>2.5){ // 窗下空调机与浅色托板
+              wall=mix(wall,vec3(.66,.65,.62)*(1.-.3*gl(p.x/.1,.3,fw/.1)),rectM(p,vec2(c.x+.35,sill+.3),vec2(.44,.29),fw)*near*step(.22,r2));
+            }
+            if(G.z>0.)wall=mix(wall,lite,rectM(p,vec2((bL+bR)*.5,sill-G.z*.5),vec2((bR-bL)*.5,G.z*.5),fw)*near);
+            if(G.w>0.)wall=mix(wall,lite,rectM(p,vec2((bL+bR)*.5,sill+wh+G.w*.5),vec2((bR-bL)*.5,G.w*.5),fw)*near);
+          }
         }
         diffuseColor.rgb=wall;
       }`)
@@ -222,9 +275,9 @@ export function glassMaterial() {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aFac; attribute vec2 aUv; varying vec4 vK; varying vec2 vF;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvK=aFac; vF=aUv;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec4 vK; varying vec2 vF; uniform float uNight; ${NOISE}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
-        float gf=max(max(fwidth(vF.x),fwidth(vF.y)),1e-4); float mu=vK.y>0.?max(gl(vF.x/vK.y,.06/vK.y,gf/vK.y),gl(vF.y/max(vK.z,.5),.06/max(vK.z,.5),gf/max(vK.z,.5))):0.;
-        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.16,.165,.17),mu);`)
-      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=vec3(1.,.72,.40)*vK.x*uNight*(1.-mu)*(.55+.45*h21(floor(vF/max(vec2(vK.y,vK.z),.5))));');
+        float gf=max(max(fwidth(vF.x),fwidth(vF.y)),1e-4); float mu=vK.y>0.?max(gl(vF.x/vK.y,.06/vK.y,gf/vK.y),gl(vF.y/max(abs(vK.z),.5)+(vK.z<0.?.37*mod(floor(vF.x/vK.y),3.):0.),.06/max(abs(vK.z),.5),gf/max(abs(vK.z),.5))):0.;
+        diffuseColor.rgb*=1.+vK.w; diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.16,.165,.17),mu);`)
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=vec3(1.,.72,.40)*vK.x*uNight*(1.-mu)*(.55+.45*h21(floor(vF/max(vec2(vK.y,abs(vK.z)),.5))));');
   };
   return m;
 }

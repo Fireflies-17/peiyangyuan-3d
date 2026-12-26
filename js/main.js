@@ -7,10 +7,14 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { N8AOPass } from 'n8ao';
-import { Buf, ccw, inPoly, inRing, inset, bbox, dist } from './geo.js';
+import { Buf, ccw, inPoly, inRing, inset, bbox } from './geo.js';
 import { U, facadeMaterial, surfaceMaterial, plainMaterial, metalMaterial, glassMaterial, glowMaterial, markMaterial } from './materials.js';
 import { makeBuckets, genericBuilding } from './buildings.js';
 import * as LM from './landmarks.js';
+import { sportsCentre } from './sports.js';
+import { libraryOpen } from './library.js';
+import { mainBuilding, mainBlocked, sanwenBridge, bridgeAt, eastGate } from './core.js';
+import { buildSigns } from './signs.js';
 import { buildGround, buildMarks } from './ground.js';
 import { Trees, Traffic, buildLamps } from './props.js';
 import { SkyDome } from './sky.js';
@@ -38,13 +42,15 @@ function shadowMesh(g, m, cast = true) { const o = new THREE.Mesh(g, m); o.castS
 async function build() {
   await progress(.05, '读取校区数据');
   const res = await fetch('data/campus.json'); if (!res.ok) throw new Error('校区数据加载失败 ' + res.status); D = await res.json();
+  D.water = D.water.filter(w => { const [x0, y0, x1, y1] = bbox(w[0]); return x0 < -65 || x1 > 6 || y0 < -77 || y1 > -11; }); // 图书馆内院的浅水池由 library.js 另建, 不按河湖处理
   await progress(.25, '铺设地形、道路与水系');
   const B = makeBuckets(), ground = buildGround(B, D);
   await progress(.4, '建造地标建筑');
   D.buildings.forEach(b => byId[b.id] = b);
-  let pool = null; const custom = new Set([528927157, 528929257, 528929258]);
-  for (const [id, fn] of Object.entries(LM.LANDMARKS)) { custom.add(+id); const r = fn(B, byId[id]); if (r?.pool) pool = r.pool; if (r?.trees) D.trees.push(...r.trees); }
-  LM.mainBuilding(B, D.main); LM.gymnasium(B); LM.extras(B, byId); LM.sanwenBridge(B); LM.eastGate(B);
+  const pools = [], clear = [], plant = [], take = (r) => { if (r?.pool) pools.push(r.pool); pools.push(...r?.pools ?? []); clear.push(...r?.clear ?? []); plant.push(...r?.trees ?? []); }, custom = new Set([528927157, 528929257, 528929258, 528929232, 528929233]);
+  for (const [id, fn] of Object.entries(LM.LANDMARKS)) { custom.add(+id); take(fn(B, byId[id])); }
+  take(mainBuilding(B)); take(sportsCentre(B)); LM.extras(B, byId); take(sanwenBridge(B)); take(eastGate(B, byId));
+  D.trees = D.trees.filter(t => !clear.some(r => inRing(t[0], t[1], r))).concat(plant); // 让出新建体量与铺地, 再补种
   await progress(.55, '建造宿舍、教学楼与实验楼');
   for (const b of D.buildings) if (!custom.has(b.id)) genericBuilding(B, b);
   await progress(.7, '生成网格');
@@ -53,7 +59,7 @@ async function build() {
   shadowMesh(ground.geometry(), surf, false); const mk = shadowMesh(buildMarks(D).geometry(), markMaterial(), false); mk.renderOrder = 1;
   shadowMesh(B.wall.geometry(), facadeMaterial()); shadowMesh(B.surf.geometry(), surf); shadowMesh(B.plain.geometry(), plainMaterial()); shadowMesh(B.metal.geometry(), metalMaterial()); shadowMesh(B.glass.geometry(), glassMaterial());
   if (!B.glow.empty) shadowMesh(B.glow.geometry(), glow, false);
-  buildWater(pool);
+  scene.add(buildSigns()); buildWater(pools);
   await progress(.8, '种树');
   trees = new Trees(D.trees); scene.add(trees.group); lamps = buildLamps(D.lamps, glow); scene.add(lamps); traffic = new Traffic(D); scene.add(traffic.group);
   buildProxies();
@@ -77,7 +83,7 @@ function calmWater(f) {
   rep('float rf0 = 0.3;', 'float rf0 = 0.05;'); rep('vec2( 8907.0, 9803.0 )', 'vec2( 311.0, 287.0 )'); rep('vec2( 1091.0, 1027.0 )', 'vec2( 193.0, 211.0 )');
   rep('noise.xzy * vec3( 1.5, 1.0, 1.5 )', 'noise.xzy * vec3( .42, 1.0, .42 )'); return f;
 }
-function buildWater(pool) {
+function buildWater(pools) {
   const normals = waveNormals(), inner = [], outer = [];
   for (const p of D.water) { const [x0, y0, x1, y1] = bbox(p[0]); (x1 > -640 && x0 < 480 && y1 > -300 && y0 < 230 && x1 - x0 < 1300 ? inner : outer).push(p); }
   const mk = (polys, z, scale, res) => { const w = new Water(flatGeo(polys), { textureWidth: res, textureHeight: res, waterNormals: normals, sunDirection: new THREE.Vector3(), sunColor: 0xffffff, waterColor: 0x2c4a3a, distortionScale: scale, fog: true }); w.rotation.x = -Math.PI / 2; w.position.y = z; w.material.uniforms.size.value = 5.5; w.material.fragmentShader = calmWater(w.material.fragmentShader); w.material.needsUpdate = true; scene.add(w); return w; };
@@ -87,7 +93,7 @@ function buildWater(pool) {
   const flat = (polys, z, m = waterFlat) => { const g = flatGeo(polys), P = g.attributes.position, uv = new Float32Array(P.count * 2); for (let i = 0; i < P.count; i++) { uv[i * 2] = P.getX(i) / 24; uv[i * 2 + 1] = P.getY(i) / 24; } g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.deleteAttribute('normal'); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(P.count * 3).map((_, i) => i % 3 === 2 ? 1 : 0), 3)); const o = new THREE.Mesh(g, m); o.rotation.x = -Math.PI / 2; o.position.y = z; o.receiveShadow = true; scene.add(o); return o; };
   if (inner.length) flat(outer, -.95);
   water[1] = flat(inner.length ? inner : D.water, -.95); water[1].visible = false; // 低画质替身
-  flat(D.layers.pool, -.12); if (pool) flat([[pool]], .12);
+  flat(D.layers.pool, -.12); if (pools.length) flat(pools.map(p => [p]), .12);
 }
 
 function buildProxies() {
@@ -148,16 +154,17 @@ function enterWalk() {
   const d = new THREE.Vector3(); camera.getWorldDirection(d); look.yaw = Math.atan2(-d.x, -d.z); look.pitch = 0; camera.position.set(x, 1.7, -y); if (!coarse) canvas.requestPointerLock?.();
 }
 function exitWalk() { if (!state.walk) return; state.walk = false; controls.enabled = true; document.body.classList.remove('walking'); $('#walk').setAttribute('aria-pressed', 'false'); if (document.pointerLockElement) document.exitPointerLock(); const d = new THREE.Vector3(); camera.getWorldDirection(d); d.y = -.35; controls.target.copy(camera.position).addScaledVector(d, 45).setY(0); camera.position.y = 24; controls.update(); }
-const deckY = (x, y) => { if (x > 407 && x < 469 && Math.abs(y + 42.4) < 9) return .1 + 1.5 * Math.sin(Math.PI * (x - 407.4) / 61) ** 1.2; return 0; };
+const deckY = (x, y) => bridgeAt(x, y) ?? 0;
 function blocked(x, y) {
-  for (const b of D.buildings) { if (b.id === 528927157) { const r = Math.hypot(x - D.main.c[0], y - D.main.c[1]), a = Math.atan2(y - D.main.c[1], x - D.main.c[0]) * 57.3; if (r > 51.5 && r < 79.5 && !(a > -41 && a < 11) && Math.abs(a) < 175.6) return true; continue; } const q = b.c; if (Math.abs(q[0] - x) > 190 || Math.abs(q[1] - y) > 190) continue; for (const p of b.p) if (inPoly(x, y, p)) return true; }
-  if (deckY(x, y) > 0) { const t = (x - 407.4) / 61, o = 1.9 + 4 * Math.max(0, Math.sin(Math.PI * t)) ** 1.6, v = Math.abs(y + 42.4); return !(v > o - 1.8 && v < o + 1.8) && t > .06 && t < .94; }
+  for (const b of D.buildings) { if (b.id === 528927157) { if (mainBlocked(x, y)) return true; continue; } if (b.id === 12461401 && libraryOpen(x, y)) continue; const q = b.c; if (Math.abs(q[0] - x) > 190 || Math.abs(q[1] - y) > 190) continue; for (const p of b.p) if (inPoly(x, y, p)) return true; }
+  if (bridgeAt(x, y) !== null) return false;
   for (const w of D.water) if (inPoly(x, y, w)) return !D.layers.road.some(r => inPoly(x, y, r)); return false;
 }
 function freeSpot(x, y) { for (let r = 4; r < 160; r += 4) for (let a = 0; a < 6.28; a += .4) if (!blocked(x + Math.cos(a) * r, y + Math.sin(a) * r)) return [x + Math.cos(a) * r, y + Math.sin(a) * r]; return [500, -44]; }
+const barred = (x, y) => blocked(x, y) || Math.abs(deckY(x, y) - deckY(camera.position.x, -camera.position.z)) > .5; // 高差处有栏杆, 如桥面与石阶之间
 function stepWalk(dt) {
   const f = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) + (joy.y || 0), s = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) + (joy.x || 0), v = (keys.ShiftLeft ? 14 : 4.6) * dt;
-  const dx = (-Math.sin(look.yaw) * f + Math.cos(look.yaw) * s) * v, dz = (-Math.cos(look.yaw) * f - Math.sin(look.yaw) * s) * v; const p = camera.position; if (dx && !blocked(p.x + dx, -p.z)) p.x += dx; if (dz && !blocked(p.x, -(p.z + dz))) p.z += dz; p.y += (1.7 + deckY(p.x, -p.z) - p.y) * Math.min(1, dt * 8); camera.rotation.set(look.pitch, look.yaw, 0, 'YXZ');
+  const dx = (-Math.sin(look.yaw) * f + Math.cos(look.yaw) * s) * v, dz = (-Math.cos(look.yaw) * f - Math.sin(look.yaw) * s) * v; const p = camera.position; if (dx && !barred(p.x + dx, -p.z)) p.x += dx; if (dz && !barred(p.x, -(p.z + dz))) p.z += dz; p.y += (1.7 + deckY(p.x, -p.z) - p.y) * Math.min(1, dt * 8); camera.rotation.set(look.pitch, look.yaw, 0, 'YXZ');
 }
 const joy = { x: 0, y: 0 };
 addEventListener('keydown', e => { if (e.target.matches('input')) return; keys[e.code] = true; if (e.code === 'Escape') { exitWalk(); select(null); setTour(false); } });
@@ -184,10 +191,10 @@ function select(b, move = false) {
 const labels = [];
 function buildLabels() {
   const box = $('#labels'), seen = new Set(), pri = { culture: 0, sport: 0, admin: 3, teach: 2, canteen: 3, lab: 3, dorm: 4, resid: 4, service: 5 };
-  const extra = [['三问桥', [438, -42], 6, 0], ['宣怀广场', [628, -38], 16, 1], ['青年湖', [-470, 10], 3, 0], ['东门', [893, -138], 8, 1], ['南门', [-255, -565], 6, 2], ['北门', [-215, 612], 6, 2], ['田径场', [592, 505], 5, 2]];
+  const extra = [['三问桥', [438, -42], 6, 0], ['宣怀广场', [634, -50], 6, 1], ['北洋纪念亭', [616, -17], 19, 2], ['三问园', [-391, 240], 38, 2], ['青年湖', [-470, 10], 3, 0], ['东门', [893, -138], 8, 1], ['南门', [-255, -565], 6, 2], ['北门', [-215, 612], 6, 2], ['田径场', [592, 505], 5, 2]];
   const add = (n, p, h, k, b) => { const e = document.createElement(b ? 'button' : 'span'); e.className = 'label' + (k < 2 ? ' major' : ''); e.textContent = n; if (b) { e.tabIndex = -1; e.onclick = () => select(b); } box.append(e); labels.push({ e, p: L3(p[0], p[1], h), k, w: 0 }); };
   for (const [n, p, h, k] of extra) add(n, p, h, k);
-  for (const b of D.buildings) { if (!b.inn || !b.no || b.cat === 'service' && b.a < 900) continue; const key = b.no + (b.cat === 'resid' || b.no === '专家楼' || b.no === '留园' ? '' : b.id); if (seen.has(key)) continue; seen.add(key); const big = [12461401, 528927157, 528910348, 528929257].includes(b.id); add({ 12461401: '郑东图书馆', 528927157: '主楼', 528910348: '大通学生中心', 528929251: '1895 行政楼', 918149901: '未来技术学院', 1212174281: '地震模拟设施' }[b.id] || b.no, b.c, b.h + 5, big ? 0 : b.id === 528929251 ? 1 : pri[b.cat] ?? 5, b); }
+  for (const b of D.buildings) { if (!b.inn || !b.no || b.cat === 'service' && b.a < 900) continue; const key = b.no + (b.cat === 'resid' || b.no === '专家楼' || b.no === '留园' ? '' : b.id); if (seen.has(key)) continue; seen.add(key); const big = [12461401, 528927157, 528910348, 528929257].includes(b.id); add({ 12461401: '郑东图书馆', 528927157: '主楼', 528910348: '大通学生中心', 528929251: '杏荪楼（1895）', 918149901: '未来技术学院', 1212174281: '地震模拟设施' }[b.id] || b.no, b.c, b.h + 5, big ? 0 : b.id === 528929251 ? 1 : pri[b.cat] ?? 5, b); }
   labels.sort((a, b) => a.k - b.k);
 }
 const tmp = new THREE.Vector3(); let occ = 0; const oray = new THREE.Raycaster();
