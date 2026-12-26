@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>北洋园 · 天津大学北洋园校区三维模型</title>
+<meta name="description" content="基于 OpenStreetMap 真实轮廓制作的天津大学北洋园校区三维模型，可在浏览器中俯瞰、漫步，切换昼夜与四季。">
+<meta name="theme-color" content="#f1ece1">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<link rel="modulepreload" href="vendor/three/three.module.min.js">
+<link rel="preload" href="data/campus.json" as="fetch" crossorigin>
+<script type="importmap">
+{"imports":{
+  "three":"./vendor/three/three.module.min.js",
+  "three/addons/":"./vendor/three/addons/",
+  "three/examples/jsm/":"./vendor/three/addons/",
+  "n8ao":"./vendor/n8ao/N8AO.js",
+  "postprocessing":"./vendor/n8ao/postprocessing-shim.js"
+}}
+</script>
+</head>
+<body>
+<canvas id="view" aria-label="天津大学北洋园校区三维场景，拖动平移，右键旋转，滚轮缩放"></canvas>
+<div id="labels" aria-hidden="true"></div>
+
+<header id="title">
+  <h1>北洋园</h1>
+  <p>天津大学北洋园校区<br>三维校园模型</p>
+</header>
+
+<button id="menu" aria-label="打开视点列表">视点</button>
+<nav id="index" aria-label="视点">
+  <div class="find">
+    <input id="search" type="search" placeholder="查找楼号或名称，如 45楼" aria-label="查找建筑" autocomplete="off">
+    <ul id="hits" hidden></ul>
+  </div>
+  <ol id="views"></ol>
+</nav>
+
+<aside id="card" hidden aria-live="polite">
+  <button id="card-close" aria-label="关闭">×</button>
+  <p id="card-no"></p>
+  <h2 id="card-name"></h2>
+  <p id="card-text"></p>
+  <dl id="card-dl"></dl>
+</aside>
+
+<section id="bar" aria-label="时间与显示">
+  <div class="time">
+    <output id="clock" for="hour">09:36</output>
+    <input id="hour" type="range" min="0" max="24" step="0.05" value="9.6" aria-label="时刻">
+  </div>
+  <div class="seg" id="season" role="group" aria-label="季节">
+    <button data-s="0">春</button><button data-s="1">夏</button><button data-s="2">秋</button><button data-s="3">冬</button>
+  </div>
+  <div class="acts">
+    <button id="walk" aria-pressed="false">步行漫游</button>
+    <button id="tour" aria-pressed="false">自动导览</button>
+    <button id="toggle-labels" aria-pressed="true">标注</button>
+  </div>
+  <div class="seg" id="quality" role="group" aria-label="画质">
+    <button data-q="low">流畅</button><button data-q="mid">均衡</button><button data-q="high">精细</button>
+  </div>
+</section>
+
+<footer id="sheet">
+  <svg id="north" viewBox="0 0 40 40" aria-label="指北针"><circle cx="20" cy="20" r="18"/><path d="M20 4 26 24 20 20 14 24Z"/></svg>
+  <div id="scale"><b>100 m</b><i></i></div>
+  <p>地图数据 © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap 贡献者</a><br><button id="about-open">关于这个模型</button></p>
+</footer>
+
+<div id="walk-hint">W A S D 行走，Shift 加速，移动鼠标转向，Esc 退出</div>
+<div id="joy" aria-hidden="true"><i></i></div>
+
+<dialog id="about" aria-labelledby="about-h">
+  <form method="dialog"><button aria-label="关闭">×</button></form>
+  <h2 id="about-h">关于这个模型</h2>
+  <p>建筑轮廓、道路、水系与球场来自 OpenStreetMap；OSM 尚未收录的十余栋新建筑、院落与屋顶形式，对照公开卫星影像手工补绘。</p>
+  <h3>哪些是准确的</h3>
+  <p>平面位置与轮廓为实测坐标，误差约在数米以内。体育馆高度 23.35 米、图书馆约 117 × 158 米等有公开出处。太阳方位按天津的经纬度逐时计算。</p>
+  <h3>哪些是推测的</h3>
+  <p>多数楼高由层数和影像阴影估算。开窗、砖缝、室内灯光和单株树木由程序生成，表达的是建筑类型的特征，并非逐窗测绘。碑石与构筑物只表现体量，没有复刻文字和雕刻。</p>
+  <p>这是个人制作的非官方模型，与天津大学无隶属关系。</p>
+  <button id="export">导出 GLB 模型</button>
+</dialog>
+
+<div id="loading" role="status">
+  <strong>北洋园</strong>
+  <span class="track"><i id="load-bar"></i></span>
+  <span id="load-text">正在准备</span>
+</div>
+<noscript>需要启用 JavaScript 才能查看三维模型。</noscript>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
